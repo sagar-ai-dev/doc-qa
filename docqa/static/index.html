@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doc QA</title>
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; color: #1d2b2a; background: #f4f7f6; margin: 0; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  form { display: flex; gap: 8px; margin: 24px 0; }
+  input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border: 1px solid #7d918e; border-radius: 6px; }
+  button { font: inherit; padding: 10px 18px; border: 0; border-radius: 6px; background: #0b5c55; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  #answer { font-size: 20px; margin: 0 0 16px; }
+  details { background: #fff; border: 1px solid #d3dedc; border-radius: 6px; padding: 10px 14px; margin: 8px 0; }
+  summary { cursor: pointer; }
+  label { display: block; margin-top: 32px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ask your documents</h1>
+  <p id="docs"></p>
+  <form id="ask">
+    <input type="text" id="question" aria-label="Question" placeholder="Quanti giorni di ferie ho?" required minlength="3" maxlength="500">
+    <button>Ask</button>
+  </form>
+  <p id="answer" aria-live="polite"></p>
+  <div id="sources"></div>
+  <label>Add a document (.txt, .md, .pdf) <input type="file" id="file" accept=".txt,.md,.pdf"></label>
+  <p id="upload" aria-live="polite"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const problem = async r => { const d = (await r.json().catch(() => ({}))).detail; return typeof d === 'string' ? d : 'Something went wrong'; };
+async function listDocs() {
+  const names = await (await fetch('documents')).json();
+  $('docs').textContent = names.length ? 'Searching in: ' + names.join(', ') : 'No documents yet. Add one below.';
+}
+$('ask').onsubmit = async e => {
+  e.preventDefault();
+  const button = e.target.querySelector('button');
+  button.disabled = true; $('sources').replaceChildren(); $('answer').textContent = 'Searching…';
+  try {
+    const r = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: $('question').value }) });
+    if (!r.ok) { $('answer').textContent = await problem(r); return; }
+    const d = await r.json();
+    $('answer').textContent = d.answer;
+    d.sources.forEach((s, i) => {
+      const box = document.createElement('details'), title = document.createElement('summary'), text = document.createElement('p');
+      box.open = i === 0; title.textContent = `[${i + 1}] ${s.file}, part ${s.chunk}`; text.textContent = s.text;
+      box.append(title, text); $('sources').append(box);
+    });
+  } catch { $('answer').textContent = 'The server did not answer. Is it still running?'; }
+  finally { button.disabled = false; }
+};
+$('file').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  const form = new FormData(); form.append('file', file);
+  const r = await fetch('documents', { method: 'POST', body: form });
+  $('upload').textContent = r.ok ? file.name + ' added' : await problem(r);
+  e.target.value = ''; listDocs();
+};
+listDocs();
+</script>
+</body>
+</html>
